@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Spotify Mini-Jeux</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap" id="app">
+  <h1>🎵 Spotify Mini-Jeux</h1>
+  <p class="sub">Devine tes morceaux à partir de la pochette ou de la popularité.</p>
+
+  <div class="card" id="setupCard">
+    <label>Client ID de ton appli Spotify</label>
+    <input type="text" id="clientIdInput" placeholder="Colle ton Client ID ici">
+    <p class="hint">Crée une appli gratuite sur <strong>developer.spotify.com/dashboard</strong>, et dans ses réglages ajoute comme Redirect URI exactement cette adresse :<br><code id="redirectShow" style="word-break:break-all"></code></p>
+    <div class="row" style="margin-top:12px">
+      <button id="loginBtn">Se connecter avec Spotify</button>
+    </div>
+  </div>
+
+  <div class="card hidden" id="menuCard">
+    <p>Connecté ✅ — <span id="userName"></span></p>
+    <div class="row">
+      <button id="gameCoverBtn">🖼️ Devine la pochette</button>
+      <button id="gamePopBtn">📈 Plus ou moins</button>
+      <button class="secondary" id="logoutBtn">Se déconnecter</button>
+    </div>
+  </div>
+
+  <div class="card hidden" id="gameCard"></div>
+</div>
+
+<script src="script.js"></script>
+</body>
+</html>
