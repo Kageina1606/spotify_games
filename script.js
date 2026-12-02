@@ -55,7 +55,13 @@ async function exchangeCode(code){
 async function api(path){
   const token = localStorage.getItem('sp_token');
   const res = await fetch('https://api.spotify.com/v1'+path, {headers:{Authorization:'Bearer '+token}});
-  if(res.status===401){ logout(); throw new Error('token expiré'); }
+  if(res.status===401){ logout(); throw new Error('Session expirée, reconnecte-toi.'); }
+  if(!res.ok){
+    let detail = '';
+    try{ const j = await res.json(); detail = j.error && j.error.message ? j.error.message : JSON.stringify(j); }catch(_){ detail = await res.text(); }
+    throw new Error(`Erreur API Spotify (${res.status}) sur ${path} : ${detail}`);
+  }
+  if(res.status===204) return {};
   return res.json();
 }
 
@@ -65,6 +71,17 @@ function logout(){
   location.reload();
 }
 
+function showError(msg){
+  let banner = document.getElementById('errBanner');
+  if(!banner){
+    banner = document.createElement('div');
+    banner.id = 'errBanner';
+    banner.style.cssText = 'background:#e04f4f22;border:1px solid #e04f4f;color:#e04f4f;padding:12px;border-radius:10px;margin-bottom:14px;font-size:.9rem;white-space:pre-wrap';
+    document.getElementById('app').insertBefore(banner, document.getElementById('setupCard'));
+  }
+  banner.textContent = msg;
+}
+
 let tracksPool = [];
 
 async function afterLogin(){
@@ -72,14 +89,49 @@ async function afterLogin(){
   document.getElementById('menuCard').classList.remove('hidden');
   try{
     const me = await api('/me');
-    document.getElementById('userName').textContent = me.display_name || me.id;
-    const top = await api('/me/top/tracks?limit=50&time_range=medium_term');
-    tracksPool = (top.items||[]).filter(t=>t.album && t.album.images && t.album.images.length);
-    if(tracksPool.length < 4){
-      const lib = await api('/me/tracks?limit=50');
-      tracksPool = (lib.items||[]).map(i=>i.track).filter(t=>t.album && t.album.images.length);
+    document.getElementById('userName').textContent = me.display_name || me.id || 'toi';
+  }catch(e){
+    console.error(e);
+    showError('Impossible de récupérer ton profil : ' + e.message);
+    return;
+  }
+
+  const byId = new Map();
+  function addTracks(items){
+    for(const t of (items||[])){
+      if(t && t.id && t.album && t.album.images && t.album.images.length && !byId.has(t.id)){
+        byId.set(t.id, t);
+      }
     }
-  }catch(e){ console.error(e); }
+  }
+
+  const attempts = [
+    ['/me/top/tracks?limit=50&time_range=short_term', r => r.items],
+    ['/me/top/tracks?limit=50&time_range=medium_term', r => r.items],
+    ['/me/top/tracks?limit=50&time_range=long_term', r => r.items],
+    ['/me/tracks?limit=50', r => (r.items||[]).map(i=>i.track)],
+    ['/me/player/recently-played?limit=50', r => (r.items||[]).map(i=>i.track)],
+  ];
+
+  for(const [path, extract] of attempts){
+    if(byId.size >= 8) break;
+    try{
+      const r = await api(path);
+      addTracks(extract(r));
+    }catch(e){
+      console.warn('Échec sur', path, e.message);
+    }
+  }
+
+  tracksPool = [...byId.values()];
+
+  if(tracksPool.length < 4){
+    showError(
+      `Seulement ${tracksPool.length} titre(s) exploitable(s) trouvé(s) (top titres, titres likés et écoutes récentes confondus).\n`+
+      `Écoute quelques morceaux sur Spotify ou ajoute des titres à ta bibliothèque (cœur ❤️), puis reconnecte-toi.\n`+
+      `Si l'erreur persiste, regarde la console du navigateur (F12) pour voir le détail des erreurs API.`
+    );
+  }
 }
 
 function pickRandom(arr, n){
@@ -93,7 +145,7 @@ function pickRandom(arr, n){
 
 let coverScore = 0, coverRound = 0;
 function renderCoverGame(){
-  if(tracksPool.length<4){ alert('Pas assez de titres trouvés dans ton profil Spotify.'); return; }
+  if(tracksPool.length<4){ showError('Pas assez de titres trouvés dans ton profil Spotify.'); return; }
   const card = document.getElementById('gameCard');
   card.classList.remove('hidden');
   const choices = pickRandom(tracksPool,4);
@@ -126,7 +178,7 @@ function renderCoverGame(){
 
 let popScore = 0;
 function renderPopGame(){
-  if(tracksPool.length<2){ alert('Pas assez de titres trouvés.'); return; }
+  if(tracksPool.length<2){ showError('Pas assez de titres trouvés.'); return; }
   const card = document.getElementById('gameCard');
   card.classList.remove('hidden');
   const [a,b] = pickRandom(tracksPool,2);
